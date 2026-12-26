@@ -1,63 +1,74 @@
-import pg from "pg";
+import { DatabaseSync, type StatementSync } from "node:sqlite";
+import { mkdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 
-export type Query = (
-  text: string,
-  args?: any[],
-) => Promise<{ rows: any[]; rowCount?: number | null }>;
-export interface Store {
-  query: Query;
-  transaction<T>(f: (query: Query) => Promise<T>): Promise<T>;
+process.umask(0o077);
+const dir = process.env.LOCAL_STORE || join(homedir(), ".relay-whiteboard");
+export const file =
+  dir === "memory://" ? ":memory:" : resolve(dir, "boards.sqlite");
+if (file !== ":memory:") mkdirSync(dir, { recursive: true, mode: 0o700 });
+export const database = new DatabaseSync(file);
+database.exec(`
+PRAGMA foreign_keys=ON;
+PRAGMA journal_mode=WAL;
+PRAGMA synchronous=FULL;
+PRAGMA busy_timeout=4000;
+CREATE TABLE IF NOT EXISTS rooms(
+ id TEXT PRIMARY KEY, name TEXT NOT NULL, lookup TEXT UNIQUE NOT NULL, salt TEXT NOT NULL,
+ verifier TEXT NOT NULL, template INTEGER NOT NULL, revision INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS passes(
+ digest TEXT PRIMARY KEY, room TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS expiry ON passes(expires);
+CREATE TABLE IF NOT EXISTS items(
+ room TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE, id TEXT NOT NULL,
+ rev INTEGER NOT NULL, payload TEXT, PRIMARY KEY(room,id));
+CREATE INDEX IF NOT EXISTS updates ON items(room,rev);
+`);
+const statements = new Map<string, StatementSync>();
+export function sql(text: string) {
+  let s = statements.get(text);
+  if (!s) {
+    s = database.prepare(text);
+    statements.set(text, s);
+  }
+  return s;
 }
-let instance: Store | undefined;
-export function db(): Store {
-  if (instance) return instance;
-  const connectionString = process.env.DATABASE_URL || process.env.POSTGRES_URL;
-  if (!connectionString) throw new Error("DATABASE_URL is required");
-  const pool = new pg.Pool({
-    connectionString,
-    max: 4,
-    idleTimeoutMillis: 15000,
-    connectionTimeoutMillis: 8000,
-    allowExitOnIdle: true,
+export function transaction<T>(write: () => T): T {
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    const result = write();
+    database.exec("COMMIT");
+    return result;
+  } catch (error) {
+    database.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+// Combine simultaneous writes into one durable commit. Nothing gets
+// acknowledged until SQLite has committed the entire group.
+type PendingWrite = {
+  write: () => void;
+  done: () => void;
+  fail: (error: unknown) => void;
+};
+let queue: PendingWrite[] = [];
+export function commit(write: () => void) {
+  return new Promise<void>((done, fail) => {
+    queue.push({ write, done, fail });
+    if (queue.length === 1) setTimeout(flush, 5);
   });
-  pool.on("error", () => console.error("Idle database connection closed"));
-  instance = {
-    query: (text, args) => pool.query(text, args),
-    async transaction(f) {
-      const c = await pool.connect();
-      try {
-        await c.query("BEGIN");
-        const out = await f((s, args) => c.query(s, args));
-        await c.query("COMMIT");
-        return out;
-      } catch (e) {
-        await c.query("ROLLBACK");
-        throw e;
-      } finally {
-        c.release();
-      }
-    },
-  };
-  return instance;
 }
-export function useTestStore(store: Store) {
-  if (process.env.VERCEL)
-    throw new Error("Local driver is only available in tests");
-  instance = store;
-}
-export const ddl = [
-  "CREATE TABLE IF NOT EXISTS relay_rooms(id uuid PRIMARY KEY,name text NOT NULL,lookup text UNIQUE NOT NULL,salt text NOT NULL,verifier text NOT NULL,template int NOT NULL,created bigint NOT NULL,revision bigint NOT NULL DEFAULT 0)",
-  "CREATE TABLE IF NOT EXISTS relay_passes(digest text PRIMARY KEY,room uuid NOT NULL REFERENCES relay_rooms(id) ON DELETE CASCADE,expires bigint NOT NULL)",
-  "CREATE INDEX IF NOT EXISTS relay_expiry ON relay_passes(expires)",
-  "CREATE TABLE IF NOT EXISTS relay_attempts(bucket text PRIMARY KEY,count int NOT NULL,expires bigint NOT NULL)",
-  "CREATE INDEX IF NOT EXISTS relay_attempt_expiry ON relay_attempts(expires)",
-  "CREATE TABLE IF NOT EXISTS relay_items(room uuid NOT NULL REFERENCES relay_rooms(id) ON DELETE CASCADE,id text NOT NULL,rev bigint NOT NULL,payload text,PRIMARY KEY(room,id))",
-  "CREATE INDEX IF NOT EXISTS relay_updates ON relay_items(room,rev)",
-  "CREATE TABLE IF NOT EXISTS relay_people(room uuid NOT NULL REFERENCES relay_rooms(id) ON DELETE CASCADE,id text NOT NULL,payload text NOT NULL,seen bigint NOT NULL,PRIMARY KEY(room,id))",
-  "CREATE INDEX IF NOT EXISTS relay_seen ON relay_people(seen)",
-];
-export async function setup() {
-  await db().transaction(async (query) => {
-    for (const sql of ddl) await query(sql);
-  });
+function flush() {
+  const pending = queue;
+  queue = [];
+  try {
+    transaction(() => {
+      for (const entry of pending) entry.write();
+    });
+    for (const entry of pending) entry.done();
+  } catch (err) {
+    for (const entry of pending) entry.fail(err);
+  }
 }

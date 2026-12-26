@@ -8,7 +8,7 @@ import {
   CloudCheck,
 } from "lucide-react";
 import { Artwork, Defs } from "./art";
-import { sample } from "./board";
+import { sample, isHost, networkAddress } from "./board";
 
 export type Session = {
   room: string;
@@ -92,7 +92,8 @@ export function RoomGate({
   invite: string;
   expired?: boolean;
 }) {
-  const [create, setCreate] = useState(!invite),
+  const host = isHost();
+  const [create, setCreate] = useState(!invite && host),
     [reveal, setReveal] = useState(false),
     [error, message] = useState(""),
     [busy, wait] = useState(false);
@@ -135,9 +136,11 @@ export function RoomGate({
               ? expired
                 ? "Session expired. Unlock your board to continue."
                 : "Enter the room password to join."
-              : "A private whiteboard for your team."}
+              : host
+                ? "A private whiteboard for your team."
+                : "Join a board on this network."}
           </p>
-          {!invite && (
+          {!invite && host && (
             <div className="tabs">
               {[true, false].map((v) => (
                 <button
@@ -153,6 +156,12 @@ export function RoomGate({
                   {v ? "Create board" : "Join board"}
                 </button>
               ))}
+            </div>
+          )}
+          {!host && networkAddress().startsWith("http:") && (
+            <div className="networkHint">
+              Use a unique room password. This local HTTP connection is
+              unencrypted.
             </div>
           )}
           <form onSubmit={submit}>
@@ -206,11 +215,14 @@ export function RoomGate({
               {create ? "Create private board" : "Join board"}
             </button>
           </form>
-          {invite && !expired && (
-            <a href="/">Create or join a different board</a>
-          )}
+          {invite && !expired && <a href="/">Join a different board</a>}
           <div className="reassure">
-            <CloudCheck /> Autosave on <span /> No sign-up required
+            <CloudCheck /> Saved on host <span />{" "}
+            {networkAddress()
+              ? networkAddress().startsWith("https:")
+                ? "Local HTTPS"
+                : "Local HTTP"
+              : "This device only"}
           </div>
         </section>
       </div>

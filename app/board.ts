@@ -53,7 +53,17 @@ export const inks = [
   "#19a784",
   "#e14365",
 ];
-export const uid = () => crypto.randomUUID();
+// LAN HTTP origins lack randomUUID and async clipboard in some browsers.
+export const uid = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+export const networkAddress = () =>
+  document.querySelector<HTMLMetaElement>('meta[name="relay-share"]')
+    ?.content || "";
+export const isHost = () =>
+  document.querySelector<HTMLMetaElement>('meta[name="relay-role"]')
+    ?.content !== "guest";
 export const make = (kind: Kind, x = 0, y = 0, id = uid() as string): Item => ({
   id,
   kind,
@@ -144,6 +154,8 @@ type Step = { before: Change[]; after: Change[] };
 export class Board {
   items = new Map<string, Item>();
   peers: Person[] = [];
+  totalPeers = 0;
+  lastPoll = 0;
   me: Person;
   room: string;
   rev = 0;
@@ -193,7 +205,7 @@ export class Board {
     return [...this.items.values()].filter(visible).sort(stack);
   }
   get link() {
-    return location.origin + location.pathname + "?room=" + this.room;
+    return (networkAddress() || location.origin) + "/?room=" + this.room;
   }
   screen(p: Point) {
     const { x, y, scale } = this.view;
@@ -286,12 +298,17 @@ export class Board {
     this.wake = window.setTimeout(() => this.sync(), ms);
   }
   touch() {
-    if (!this.dirty && this.peers.length) this.queue(25);
+    if (!this.dirty && this.peers.length)
+      this.queue(Math.max(15, this.lastPoll + this.interval() - Date.now()));
     this.dirty = true;
+  }
+  interval() {
+    return this.totalPeers >= 49 ? 500 : this.totalPeers >= 20 ? 250 : 120;
   }
   async sync() {
     if (this.stopped || this.busy) return;
     this.busy = true;
+    this.lastPoll = Date.now();
     const changes: Change[] = [];
     const encoder = new TextEncoder();
     let size = 0,
@@ -335,6 +352,7 @@ export class Board {
       const reply: {
         rev: number;
         peers: Person[];
+        totalPeers: number;
         changes: Change[];
         more?: boolean;
       } = await res.json();
@@ -352,11 +370,13 @@ export class Board {
       const redraw =
         !this.ready ||
         !this.online ||
+        this.totalPeers !== reply.totalPeers ||
         changes.length ||
         reply.changes.length ||
         JSON.stringify(reply.peers) !== JSON.stringify(this.peers);
       this.rev = reply.rev;
       this.peers = reply.peers;
+      this.totalPeers = reply.totalPeers;
       this.ready = this.ready || !more;
       this.online = true;
       if (this.follow) {
@@ -373,15 +393,15 @@ export class Board {
       this.busy = false;
       this.queue(
         !this.online
-          ? 2400
+          ? 1400 + Math.random() * 2000
           : this.pending.size || more
             ? 0
             : document.hidden
               ? 3500
               : this.peers.length
                 ? this.dirty
-                  ? 90
-                  : 270
+                  ? this.interval()
+                  : Math.max(this.interval(), 270)
                 : 1400,
       );
     }

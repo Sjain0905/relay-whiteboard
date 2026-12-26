@@ -1,5 +1,5 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
-import { db } from "./db.ts";
+import { sql } from "./db.ts";
 export const digest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 export const token = () => randomBytes(32).toString("hex");
@@ -19,34 +19,39 @@ export async function verify(password: string, salt: string, verifier: string) {
     Buffer.from(verifier, "hex"),
   );
 }
-export async function authorize(room: string, pass: unknown) {
+export function authorize(room: string, pass: unknown) {
   if (typeof pass !== "string" || !/^[a-f0-9]{64}$/.test(pass)) return null;
-  return (
-    await db().query(
-      "SELECT r.name,r.template FROM relay_passes p JOIN relay_rooms r ON r.id=p.room WHERE p.digest=$1 AND p.room=$2 AND p.expires>$3",
-      [digest(pass), room, Date.now()],
-    )
-  ).rows[0];
+  return sql(
+    "SELECT r.name,r.template FROM passes p JOIN rooms r ON r.id=p.room WHERE p.digest=? AND p.room=? AND p.expires>?",
+  ).get(digest(pass), room, Date.now());
 }
 export const reply = (data: object, status = 200) =>
   Response.json(data, {
     status,
     headers: { "Cache-Control": "private, no-store" },
   });
-export async function limited(bucket: string, limit: number, period: number) {
+const buckets = new Map<string, { count: number; expires: number }>();
+export function limited(key: string, max: number, period: number) {
   const now = Date.now();
-  const result = await db().query(
-    "INSERT INTO relay_attempts(bucket,count,expires) VALUES ($1,1,$2) ON CONFLICT(bucket) DO UPDATE SET count=CASE WHEN relay_attempts.expires<=$3 THEN 1 ELSE relay_attempts.count+1 END,expires=CASE WHEN relay_attempts.expires<=$3 THEN excluded.expires ELSE relay_attempts.expires END RETURNING count",
-    [digest(bucket), now + period, now],
-  );
-  return result.rows[0].count > limit;
+  let b = buckets.get(key);
+  if (!b || b.expires <= now) {
+    if (buckets.size >= 10000) {
+      for (const [k, v] of buckets) if (v.expires <= now) buckets.delete(k);
+      if (buckets.size >= 10000) return true;
+    }
+    b = { count: 0, expires: now + period };
+    buckets.set(key, b);
+  }
+  return ++b.count > max;
 }
 export async function read(req: Request, bytes: number) {
   if (
     !req.headers
       .get("content-type")
       ?.toLowerCase()
-      .startsWith("application/json")
+      .split(";")[0]
+      .trim()
+      .match(/^application\/json$/)
   )
     return reply({ error: "Expected JSON." }, 415);
   const data = await req.text();

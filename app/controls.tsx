@@ -1,3 +1,17 @@
+import qrCode from "qrcode-generator";
+import { networkAddress } from "./board";
+function InviteCode({ url }: { url: string }) {
+  const qr = qrCode(0, "M");
+  qr.addData(url);
+  qr.make();
+  return (
+    <img
+      className="inviteCode"
+      alt="Scan to open this board on the same network"
+      src={qr.createDataURL(4, 16)}
+    />
+  );
+}
 import { access, sessionKey } from "./room";
 import { useState, useEffect, type ReactNode } from "react";
 import {
@@ -723,7 +737,7 @@ export function Controls(props: UI) {
                 <Avatar key={p.id} {...p} />
               ))}
               <Avatar {...b.me} />
-              {b.peers.length > 2 && <span>+{b.peers.length - 2}</span>}
+              {b.peers.length > 2 && <span>+{b.totalPeers - 2}</span>}
               <i className={b.online ? "dot" : "dot off"} />
             </button>
             <button className="primary share" onClick={menuOpen("invite")}>
@@ -889,44 +903,66 @@ export function Controls(props: UI) {
           {panel(
             "invite",
             "Share board",
-            <>
+            !networkAddress() ? (
               <p>
-                Send this link to participants who can access the site. Share
-                the password for <strong>{b.session.name}</strong> separately.
+                This board is only available on this computer. Restart Relay in
+                network mode, reopen your board and choose Share.
               </p>
-              <input
-                readOnly
-                aria-label="Board link"
-                value={b.link}
-                onFocus={(e) => e.target.select()}
-              />
-              <button
-                className="primary full"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(b.link);
-                    b.toast("Board link copied");
-                    show("");
-                  } catch {
-                    document
-                      .querySelector<HTMLInputElement>(".invite input")
-                      ?.select();
-                    b.toast("Select and copy the link");
-                  }
-                }}
-              >
-                <Link2 />
-                Copy board link
-              </button>
-              <button className="full" onClick={() => show("people")}>
-                <UsersRound />
-                Participants ({b.peers.length + 1})
-              </button>
-            </>,
+            ) : (
+              <>
+                <InviteCode url={b.link} />
+                {networkAddress().startsWith("http:") && (
+                  <div className="networkHint">
+                    Trusted networks only. This link uses unencrypted HTTP.
+                  </div>
+                )}
+                <p>
+                  Scan or open this link on the same network. Send the password
+                  for <strong>{b.session.name}</strong> separately.
+                </p>
+                <input
+                  readOnly
+                  aria-label="Board link"
+                  value={b.link}
+                  onFocus={(e) => e.target.select()}
+                />
+                <button
+                  className="primary full"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(b.link);
+                      b.toast("Board link copied");
+                      show("");
+                    } catch {
+                      const field =
+                        document.querySelector<HTMLInputElement>(
+                          ".invite input",
+                        );
+                      field?.select();
+                      try {
+                        if (field && document.execCommand("copy")) {
+                          b.toast("Board link copied");
+                          show("");
+                          return;
+                        }
+                      } catch {}
+                      b.toast("Select and copy the link");
+                    }
+                  }}
+                >
+                  <Link2 />
+                  Copy board link
+                </button>
+                <button className="full" onClick={() => show("people")}>
+                  <UsersRound />
+                  Participants ({b.totalPeers + 1})
+                </button>
+              </>
+            ),
           )}
           {panel(
             "people",
-            "Participants (" + (b.peers.length + 1) + ")",
+            "Participants (" + (b.totalPeers + 1) + ")",
             <>
               <form
                 className="row profile"
@@ -956,6 +992,9 @@ export function Controls(props: UI) {
                 </button>
               </form>
               <small>Your display name</small>
+              {b.totalPeers > b.peers.length && (
+                <p>Showing the 100 most recently active participants.</p>
+              )}
               {b.peers.map((p) => (
                 <div className="profile row" key={p.id}>
                   <Avatar {...p} />

@@ -1,4 +1,11 @@
-import { authorize, guard, reply, read } from "../server/access.ts";
+import {
+  authorize,
+  digest,
+  guard,
+  reply,
+  read,
+  limited,
+} from "../server/access.ts";
 import {
   shapes,
   routes,
@@ -8,7 +15,8 @@ import {
   faces,
   alignments,
 } from "../app/options.ts";
-import { db } from "../server/db.ts";
+import { sql, commit } from "../server/db.ts";
+import { roster, remove } from "../server/presence.ts";
 import { z } from "zod";
 
 const id = z.string().regex(/^[\w-]{1,70}$/);
@@ -34,7 +42,7 @@ const item = point.extend({
   z: z.number().finite(),
   color,
   text: z.string().max(1500).optional(),
-  size: n.positive().optional(),
+  size: n.nonnegative().optional(),
   rot: n.optional(),
   route: z.enum(routes).optional(),
   head: z.enum(heads).optional(),
@@ -59,7 +67,7 @@ const person = z.object({
   color,
   cursor: point.nullable(),
   laser: z.boolean(),
-  view: point.extend({ scale: n.positive() }),
+  view: point.extend({ scale: n.min(0.001).max(100) }),
   preview: item.nullable(),
   extra: z.array(item).max(19).optional(),
 });
@@ -72,85 +80,74 @@ const schema = z.object({
   person: person.optional(),
   exit: z.boolean().optional(),
 });
+const sessionFields = schema.pick({ room: true, pass: true });
 export const POST = guard(async (request: Request) => {
   const input = await read(request, 1600000);
   if (input instanceof Response) return input;
+  const credentials = sessionFields.safeParse(input);
+  if (!credentials.success) return reply({ error: "Invalid session." }, 400);
+  if (!authorize(credentials.data.room, credentials.data.pass))
+    return reply({}, 401);
+  const owner = digest(credentials.data.pass!);
+  if (limited("sync:" + owner, 300, 10000))
+    return reply({ error: "Slow down" }, 429);
   const data = schema.safeParse(input);
   if (!data.success) return reply({ error: "Invalid board change." }, 400);
-  const { room, pass, client, changes, person, exit, rev } = data.data;
+  const { room, client, changes, person, exit, rev } = data.data;
   if (new Set(changes.map(([key]) => key)).size !== changes.length)
     return reply({ error: "Repeated item in batch." }, 400);
-  if (!(await authorize(room, pass))) return reply({}, 401);
-  const store = db();
   if (exit) {
-    await store.query("DELETE FROM relay_people WHERE room=$1 AND id=$2", [
-      room,
-      client,
-    ]);
+    remove(room, owner, client);
     return new Response(null, { status: 204 });
   }
-  const now = Date.now();
   const encoded = changes.map(([id, item]) => ({
     id,
     payload: item ? JSON.stringify({ ...item, id }) : null,
   }));
   if (encoded.some((v) => v.payload && Buffer.byteLength(v.payload) > 260000))
     return reply({ error: "Drawing too large." }, 413);
-  const presence = person ? JSON.stringify(person) : "";
-  if (changes.length || person)
-    await store.transaction(async (query) => {
-      if (changes.length) {
-        // Allocate revisions under a per-room row lock so revisions become visible in commit order.
-        const last = Number(
-          (
-            await query(
-              "UPDATE relay_rooms SET revision=revision+$2 WHERE id=$1 RETURNING revision",
-              [room, changes.length],
-            )
-          ).rows[0].revision,
-        );
-        const entries = encoded.map((o, i) => ({
-          ...o,
-          rev: last - encoded.length + i + 1,
-        }));
-        await query(
-          `INSERT INTO relay_items(room,id,payload,rev)
-       SELECT $1,e.id,e.payload,e.rev FROM jsonb_to_recordset($2::jsonb) AS e(id text,payload text,rev bigint)
-       ON CONFLICT(room,id) DO UPDATE SET payload=excluded.payload,rev=excluded.rev`,
-          [room, JSON.stringify(entries)],
-        );
-      }
-      if (person)
-        await query(
-          "INSERT INTO relay_people(room,id,payload,seen) VALUES($1,$2,$3,$4) ON CONFLICT(room,id) DO UPDATE SET payload=excluded.payload,seen=excluded.seen",
-          [
-            room,
-            client,
-            Buffer.byteLength(presence) > 90000
-              ? JSON.stringify({ ...person, preview: null, extra: [] })
-              : presence,
-            now,
-          ],
-        );
+  if (encoded.length) {
+    let active = false;
+    await commit(() => {
+      if (!authorize(room, credentials.data!.pass)) return;
+      active = true;
+
+      const row = sql(
+        "UPDATE rooms SET revision=revision+? WHERE id=? RETURNING revision",
+      ).get(encoded.length, room)!;
+      let next = Number(row.revision) - encoded.length;
+      const write = sql(
+        "INSERT INTO items(room,id,payload,rev) VALUES(?,?,?,?) ON CONFLICT(room,id) DO UPDATE SET payload=excluded.payload,rev=excluded.rev",
+      );
+      for (const { id, payload } of encoded)
+        write.run(room, id, payload, ++next);
     });
-  const [edits, others] = await Promise.all([
-    store.query(
-      "SELECT id,payload,rev FROM relay_items WHERE room=$1 AND rev>$2 ORDER BY rev LIMIT 41",
-      [room, rev],
-    ),
-    store.query(
-      "SELECT id,payload FROM relay_people WHERE room=$1 AND id<>$2 AND seen>$3 ORDER BY seen DESC LIMIT 24",
-      [room, client, now - 14000],
-    ),
-  ]);
-  let used = 0;
-  const page = edits.rows
-    .slice(0, 40)
-    .filter((r) => (used += Buffer.byteLength(r.payload || "")) <= 1500000);
+    if (!active) return reply({}, 401);
+  }
+  const updates = [];
+  let bytes = 0,
+    more = false,
+    last = rev;
+  for (const row of sql(
+    "SELECT id,payload,rev FROM items WHERE room=? AND rev>? ORDER BY rev LIMIT 41",
+  ).iterate(room, rev)) {
+    const value = row.payload as string | null;
+    bytes += Buffer.byteLength(value || "");
+    if (updates.length === 40 || bytes > 1500000) {
+      more = true;
+      break;
+    }
+    updates.push([row.id, value && JSON.parse(value)]);
+    last = Number(row.rev);
+  }
+  const preview =
+    person && Buffer.byteLength(JSON.stringify(person)) > 16000
+      ? { ...person, preview: null, extra: [] }
+      : person;
   return reply({
-    rev: Number(page.at(-1)?.rev ?? rev),
-    more: page.length < edits.rows.length,
-    changes: page.map((e) => [e.id, e.payload && JSON.parse(e.payload)]),
-    peers: others.rows.map((p) => ({ id: p.id, ...JSON.parse(p.payload) })),
+    rev: last,
+    more,
+    changes: updates,
+    ...roster(room, owner, client, preview),
   });
 });

@@ -1165,3 +1165,19 @@ kbd {
     display: none;
   }
 }
+.inviteCode {
+  display:block;
+  width: 162px;
+  max-width: 80%;
+  margin: 10px auto;
+  image-rendering:pixelated;
+}
+.networkHint {
+ font-size:13px;
+ line-height:1.45;
+ padding:10px 13px;
+ color:#795028;
+ background:#fff5e8;
+ border-radius:10px;
+ margin:16px 0;
+}
