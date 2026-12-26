@@ -1,0 +1,31 @@
+{
+  "name": "relay-whiteboard",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "build": "tsc --noEmit && node scripts/build.mjs",
+    "db:setup": "node scripts/setup.mjs",
+    "start": "node scripts/serve.mjs",
+    "test": "node scripts/test.mjs && node tests/restart.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "^1.31.0",
+    "pg": "^8.23.1",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@types/node": "^24",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  }
+}

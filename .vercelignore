@@ -1,0 +1,7 @@
+.local-db
+.env*
+node_modules
+dist
+.git
+tests
+.DS_Store
