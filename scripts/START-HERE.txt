@@ -1,24 +1,29 @@
-Relay Whiteboard   |   Local edition
+Relay 3  •  A whiteboard for meetings
 
-1. Extract the entire archive. Start Relay on just one computer.
-   Windows      Start Relay.cmd
-   macOS        Start Relay.command
-   Linux        bash "Start Relay.sh"
+Everyone extracts the ZIP and opens Relay.html in a desktop browser.
+You can keep this file for your next meeting. No installation or account.
 
-2. Choose 1 for this computer or 2 for a trusted private network.
-   If the browser does not open, use the Host address in the terminal.
-   Create a board with a unique password. Choose Share, then send the
-   board link or show the QR code. Send the password separately.
+HOST
+Choose Create room. Enter a display name and a unique password of at
+least 10 characters. Board options lets you name the board or use a
+template. Choose Create & Enter. Copy the meeting ID from Share and send
+the password separately. Keep the tab open and your computer awake.
 
-3. Guests need only a browser on the same network. Plain HTTP is not
-   encrypted. Never forward this port to the internet. For remote
-   meetings, use an encrypted private network. See the README for TLS.
+GUEST
+Open Relay.html, choose Join room, then enter your display name, the
+meeting ID and password. You can be on different networks. Internet
+meetings use PeerJS Cloud and WebRTC. Some firewalls block connections.
 
-4. Keep the host awake and the terminal open. Wait for All changes
-   saved before stopping with Ctrl+C. Restart and choose Join board
-   to reopen the saved board. Data stays in your home directory in
-   .relay-whiteboard. To back up, stop Relay and copy that folder.
+KEEP A COPY
+The host can click Relay > Download backup to save an editable .relay
+file. Save the password too. Browser autosaves can disappear if you
+clear your browser, move the app or run out of storage.
 
-If you already have Node.js 24, you can run node relay.mjs --lan
-from this directory. Omit --lan to work alone.
+REOPEN
+Choose Create room > Board options & saved boards. Select a saved time
+or open a .relay file and enter the original password. To use Relay
+without internet, check Work offline by myself. Rehosting creates a
+new meeting ID.
+
+Instructions and troubleshooting
 https://github.com/Sjain0905/relay-whiteboard#readme

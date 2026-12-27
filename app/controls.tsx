@@ -1,18 +1,4 @@
-import qrCode from "qrcode-generator";
-import { networkAddress } from "./board";
-function InviteCode({ url }: { url: string }) {
-  const qr = qrCode(0, "M");
-  qr.addData(url);
-  qr.make();
-  return (
-    <img
-      className="inviteCode"
-      alt="Scan to open this board on the same network"
-      src={qr.createDataURL(4, 16)}
-    />
-  );
-}
-import { access, sessionKey } from "./room";
+import { displayID } from "./storage";
 import { useState, useEffect, type ReactNode } from "react";
 import {
   ArrowUpRight,
@@ -35,7 +21,6 @@ import {
   LogOut,
   Hand,
   Keyboard,
-  Link2,
   MessageCircle,
   MousePointer2,
   Pencil,
@@ -637,25 +622,58 @@ export function Controls(props: UI) {
     : selected.filter((i) => !i.from);
   const s = b.view.scale;
   const menuOpen = (s: string) => () => show(menu === s ? "" : s);
+  const save = b.session.save;
   const status = !b.online
-    ? "Reconnecting • Keep this tab open"
-    : !b.ready
-      ? "Connecting…"
-      : b.pending.size
-        ? "Saving changes…"
-        : "All changes saved";
+    ? "Reconnecting to host…"
+    : !b.session.available
+      ? "Meeting service unavailable"
+      : save?.failed
+        ? "Autosave failed. Download a backup."
+        : b.pending.size || save?.pending
+          ? "Saving changes…"
+          : save
+            ? "Saved on this device"
+            : "Synced with host";
+  const warning = !b.online || !b.session.available || save?.failed;
   async function leave() {
-    if (b.pending.size || !b.online) {
-      b.toast("Wait for changes to save before leaving");
+    if (b.pending.size && b.online) {
+      b.toast("Wait for edits to sync first");
       return;
     }
-    const { room, pass } = b.session;
+    if (b.session.role === "host" && !confirm("End this meeting for everyone?"))
+      return;
+    if (
+      b.pending.size &&
+      !confirm("Leave without sending your unsynced edits?")
+    )
+      return;
+    if (save?.pending) await save.flush();
+    if (
+      save?.failed &&
+      !confirm("Autosave failed. Leave without downloading a backup?")
+    )
+      return;
     b.close();
-    sessionStorage.removeItem(sessionKey(room));
+    location.reload();
+  }
+  async function copy(value: string, label: string) {
     try {
-      await access({ mode: "leave", room, pass });
-    } finally {
-      location.replace("/");
+      await navigator.clipboard.writeText(value);
+      b.toast(label + " copied");
+    } catch {
+      window.prompt("Copy " + label.toLowerCase(), value);
+    }
+  }
+  async function backup() {
+    if (b.pending.size) {
+      b.toast("Wait for your edits to sync first");
+      return;
+    }
+    try {
+      await save?.download();
+      show("");
+    } catch {
+      b.toast("Couldn’t create the backup. Try again.");
     }
   }
   const exportBoard = async () => {
@@ -692,12 +710,12 @@ export function Controls(props: UI) {
               </button>
               <Btn
                 title={status}
-                cls={"status " + (!b.online ? "warn" : "")}
+                cls={"status " + (warning ? "warn" : "")}
                 click={() => b.toast(status)}
               >
-                {!b.online ? (
+                {warning ? (
                   <CloudOff />
-                ) : !b.ready || b.pending.size ? (
+                ) : !b.ready || b.pending.size || save?.pending ? (
                   <LoaderCircle className="spin" />
                 ) : (
                   <CloudCheck />
@@ -837,6 +855,11 @@ export function Controls(props: UI) {
                 <LogOut />
                 Leave or switch board
               </button>
+              {save && (
+                <button onClick={backup}>
+                  <Download /> Download backup
+                </button>
+              )}
               <button onClick={exportBoard}>
                 <Download /> Export PNG
               </button>
@@ -877,7 +900,7 @@ export function Controls(props: UI) {
                 defaultValue={b.title}
                 onFocus={(e) => e.target.select()}
               />
-              <p>People still join with the original name, {b.session.name}.</p>
+              <p>Renaming the board keeps the same meeting ID.</p>
               <button className="primary full">Save</button>
             </form>,
           )}
@@ -903,56 +926,53 @@ export function Controls(props: UI) {
           {panel(
             "invite",
             "Share board",
-            !networkAddress() ? (
-              <p>
-                This board is only available on this computer. Restart Relay in
-                network mode, reopen your board and choose Share.
-              </p>
+            b.session.role === "solo" ? (
+              <>
+                <p>
+                  You’re offline. Reopen your saved board in Create room to
+                  invite people.
+                </p>
+                <button className="primary full" onClick={backup}>
+                  <Download />
+                  Download backup
+                </button>
+              </>
             ) : (
               <>
-                <InviteCode url={b.link} />
-                {networkAddress().startsWith("http:") && (
-                  <div className="networkHint">
-                    Trusted networks only. This link uses unencrypted HTTP.
-                  </div>
-                )}
                 <p>
-                  Scan or open this link on the same network. Send the password
-                  for <strong>{b.session.name}</strong> separately.
+                  Ask guests to open Relay.html and choose{" "}
+                  <strong>Join room</strong>.
                 </p>
-                <input
-                  readOnly
-                  aria-label="Board link"
-                  value={b.link}
-                  onFocus={(e) => e.target.select()}
-                />
+                <label>
+                  Meeting ID
+                  <input
+                    className="code"
+                    aria-label="Meeting ID"
+                    readOnly
+                    value={displayID(b.session.room)}
+                    onFocus={(e) => e.target.select()}
+                  />
+                </label>
                 <button
                   className="primary full"
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(b.link);
-                      b.toast("Board link copied");
-                      show("");
-                    } catch {
-                      const field =
-                        document.querySelector<HTMLInputElement>(
-                          ".invite input",
-                        );
-                      field?.select();
-                      try {
-                        if (field && document.execCommand("copy")) {
-                          b.toast("Board link copied");
-                          show("");
-                          return;
-                        }
-                      } catch {}
-                      b.toast("Select and copy the link");
-                    }
-                  }}
+                  onClick={() => copy(displayID(b.session.room), "Meeting ID")}
                 >
-                  <Link2 />
-                  Copy board link
+                  <Copy />
+                  Copy meeting ID
                 </button>
+                {b.session.password && (
+                  <button
+                    className="full"
+                    onClick={() => copy(b.session.password!, "Password")}
+                  >
+                    <Copy />
+                    Copy password
+                  </button>
+                )}
+                <p>
+                  Send the password separately. The host must keep this tab
+                  open.
+                </p>
                 <button className="full" onClick={() => show("people")}>
                   <UsersRound />
                   Participants ({b.totalPeers + 1})
@@ -973,7 +993,9 @@ export function Controls(props: UI) {
                   ).trim();
                   if (name) {
                     b.me.name = name;
-                    localStorage.setItem("relay-name", name);
+                    try {
+                      localStorage.setItem("relay-name", name);
+                    } catch {}
                     b.touch();
                     b.toast("Display name saved");
                   }
@@ -1215,6 +1237,11 @@ export function Controls(props: UI) {
         >
           Following {b.peers.find((p) => p.id === b.follow)?.name} · Stop
         </button>
+      )}
+      {warning && !b.notice && (
+        <div role="status" className="toast">
+          {status}
+        </div>
       )}
       {b.notice && (
         <div className="toast" role="status">

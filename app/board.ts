@@ -1,4 +1,4 @@
-import type { Session } from "./room";
+import type { Session } from "./meeting";
 import type { Shape, Style } from "./options";
 export type Point = { x: number; y: number };
 export type View = Point & { scale: number };
@@ -53,17 +53,10 @@ export const inks = [
   "#19a784",
   "#e14365",
 ];
-// LAN HTTP origins lack randomUUID and async clipboard in some browsers.
 export const uid = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
     b.toString(16).padStart(2, "0"),
   ).join("");
-export const networkAddress = () =>
-  document.querySelector<HTMLMetaElement>('meta[name="relay-share"]')
-    ?.content || "";
-export const isHost = () =>
-  document.querySelector<HTMLMetaElement>('meta[name="relay-role"]')
-    ?.content !== "guest";
 export const make = (kind: Kind, x = 0, y = 0, id = uid() as string): Item => ({
   id,
   kind,
@@ -172,7 +165,7 @@ export class Board {
   follow = "";
   notice = "";
   noticeTimer = 0;
-  expired = false;
+
   constructor(
     public update: () => void,
     public session: Session,
@@ -180,9 +173,8 @@ export class Board {
     this.room = session.room;
     if (session.template) for (const i of sample()) this.items.set(i.id, i);
     const id = uid();
-    const name =
-      localStorage.getItem("relay-name") ||
-      "Guest " + id.slice(0, 3).toUpperCase();
+    const name = session.displayName;
+    session.update = update;
     this.me = {
       id,
       name,
@@ -203,9 +195,6 @@ export class Board {
   }
   get objects() {
     return [...this.items.values()].filter(visible).sort(stack);
-  }
-  get link() {
-    return (networkAddress() || location.origin) + "/?room=" + this.room;
   }
   screen(p: Point) {
     const { x, y, scale } = this.view;
@@ -329,33 +318,11 @@ export class Board {
       person = { ...person, preview: null, extra: undefined };
     if (send) this.dirty = false;
     try {
-      const res = await fetch("/api/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          room: this.room,
-          pass: this.session.pass,
-          client: this.me.id,
-          rev: this.rev,
-          changes,
-          person,
-        }),
-        signal: AbortSignal.timeout(10000),
+      const reply = await this.session.exchange({
+        rev: this.rev,
+        changes,
+        person,
       });
-      if (res.status === 401) {
-        this.expired = true;
-        this.stopped = true;
-        this.update();
-        return;
-      }
-      if (!res.ok) throw Error("Sync failed");
-      const reply: {
-        rev: number;
-        peers: Person[];
-        totalPeers: number;
-        changes: Change[];
-        more?: boolean;
-      } = await res.json();
       if (this.stopped) return;
       if (send) this.lastSent = Date.now();
       for (const [k, v] of changes)
@@ -370,13 +337,13 @@ export class Board {
       const redraw =
         !this.ready ||
         !this.online ||
-        this.totalPeers !== reply.totalPeers ||
+        this.totalPeers !== reply.peers.length ||
         changes.length ||
         reply.changes.length ||
         JSON.stringify(reply.peers) !== JSON.stringify(this.peers);
       this.rev = reply.rev;
       this.peers = reply.peers;
-      this.totalPeers = reply.totalPeers;
+      this.totalPeers = reply.peers.length;
       this.ready = this.ready || !more;
       this.online = true;
       if (this.follow) {
@@ -410,21 +377,6 @@ export class Board {
     this.stopped = true;
     clearTimeout(this.wake);
     clearTimeout(this.noticeTimer);
-    navigator.sendBeacon(
-      "/api/sync",
-      new Blob(
-        [
-          JSON.stringify({
-            room: this.room,
-            pass: this.session.pass,
-            client: this.me.id,
-            rev: this.rev,
-            changes: [],
-            exit: true,
-          }),
-        ],
-        { type: "application/json" },
-      ),
-    );
+    this.session.close();
   }
 }

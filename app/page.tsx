@@ -20,7 +20,8 @@ import {
   stack,
 } from "./board";
 import { Artwork, Defs, font, fitText, freeArrow } from "./art";
-import { type Session, access, RoomGate, sessionKey } from "./room";
+import { RoomGate } from "./room";
+import type { Session } from "./meeting";
 import { Controls, tools } from "./controls";
 import { isShape, type Style } from "./options";
 
@@ -46,43 +47,20 @@ export default function Page() {
   const [, update] = useReducer((n) => n + 1, 0);
   const [fonts, loaded] = useState(false);
   const [board, setBoard] = useState<Board>();
-  const [invite, invited] = useState<string | null>(null);
   const [session, start] = useState<Session>();
-  function enter(s: Session) {
-    sessionStorage.setItem(sessionKey(s.room), s.pass);
-    history.replaceState(null, "", "?room=" + s.room);
-    if (board?.expired && board.room === s.room) {
-      board.session = s;
-      board.expired = false;
-      board.stopped = false;
-      board.queue(0);
-      update();
-    } else start(s);
-  }
-  useEffect(() => {
-    let mounted = true;
-    const room = new URL(location.href).searchParams.get("room") || "";
-    const pass = room ? sessionStorage.getItem(sessionKey(room)) : null;
-    if (pass)
-      access({ mode: "resume", room, pass })
-        .then((s) => {
-          if (mounted) start({ ...s, pass });
-        })
-        .catch(() => {
-          if (mounted) invited(room);
-        });
-    else invited(room);
-    return () => {
-      mounted = false;
-    };
-  }, []);
   useEffect(() => {
     if (!session) return;
     const b = new Board(update, session);
 
     setBoard(b);
     const leave = (e: BeforeUnloadEvent) => {
-      if (b.pending.size) {
+      if (
+        !b.stopped &&
+        (b.pending.size ||
+          session.save?.pending ||
+          session.save?.failed ||
+          (session.role === "host" && b.totalPeers))
+      ) {
         e.preventDefault();
         e.returnValue = true;
       }
@@ -92,10 +70,8 @@ export default function Page() {
       update();
     };
     const hide = () => b.close();
-    const resume = () => {
-      b.stopped = false;
-      b.lastSent = 0;
-      b.queue(0);
+    const resume = (e: PageTransitionEvent) => {
+      if (e.persisted) location.reload();
     };
     window.addEventListener("beforeunload", leave);
     window.addEventListener("resize", resize);
@@ -114,23 +90,35 @@ export default function Page() {
       window.removeEventListener("pageshow", resume);
     };
   }, [session]);
-  if (board?.expired)
-    return <RoomGate invite={board.room} expired enter={enter} />;
   if (board?.ready) return <Canvas b={board} fonts={fonts} />;
-  if (session || invite === null)
+  if (session)
     return (
       <main className="lobby">
         <div className="roomWrap">
-          {board && !board.online ? "Reconnecting…" : "Opening board…"}
+          {board && !board.online ? (
+            <div>
+              Reconnecting…{" "}
+              <button
+                onClick={() => {
+                  board.close();
+                  location.reload();
+                }}
+              >
+                Leave meeting
+              </button>
+            </div>
+          ) : (
+            "Opening board…"
+          )}
         </div>
       </main>
     );
-  return <RoomGate invite={invite} enter={enter} />;
+  return <RoomGate enter={start} />;
 }
 
 function Canvas({ b, fonts }: { b: Board; fonts: boolean }) {
   const [tool, setTool] = useState<Tool>("select"),
-    [menu, show] = useState(""),
+    [menu, show] = useState(b.session.role === "host" ? "invite" : ""),
     [sel, select] = useState<string[]>([]);
   const [editing, edit] = useState<Item | null>(null),
     [present, setPresent] = useState(false),

@@ -499,27 +499,7 @@ export async function download(svg: SVGSVGElement, list: Item[], name: string) {
   copy.querySelectorAll("[data-ui]").forEach((e) => e.remove());
   copy.querySelector("#scene")!.removeAttribute("transform");
   const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
-  style.textContent = (
-    await Promise.all(
-      ["Heading", "UI", "Notes"].map(async (f) => {
-        const bytes = new Uint8Array(
-          await (
-            await fetch("/fonts/" + f.toLowerCase() + ".woff2")
-          ).arrayBuffer(),
-        );
-        const src = btoa(
-          Array.from(bytes, (n) => String.fromCharCode(n)).join(""),
-        );
-        return (
-          "@font-face{font-family:" +
-          f +
-          ";src:url(data:font/woff2;base64," +
-          src +
-          ")}"
-        );
-      }),
-    )
-  ).join("");
+  style.textContent = document.getElementById("fonts")?.textContent || "";
   copy.insertBefore(style, copy.firstChild);
   const image = new Image();
   image.src =

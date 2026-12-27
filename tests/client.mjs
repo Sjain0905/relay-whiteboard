@@ -1,26 +1,21 @@
 import assert from "node:assert/strict";
-import { build } from "esbuild";
-const result = await build({
-  entryPoints: ["app/board.ts"],
-  bundle: true,
-  write: false,
-  format: "esm",
-});
-const { Board } = await import(
-  "data:text/javascript;base64," +
-    Buffer.from(result.outputFiles[0].contents).toString("base64")
-);
-const origin = "http://127.0.0.1:" + process.env.RELAY_TEST_PORT;
-const identity = { name: crypto.randomUUID(), password: crypto.randomUUID() };
-const session = async (mode) =>
-  (
-    await fetch(origin + "/api/room", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode, ...identity }),
-    })
-  ).json();
-const realFetch = fetch;
+import { relay } from "./helpers.mjs";
+const { Board, RoomState } = relay;
+const room = new RoomState("Whiteboard", false);
+let offline = false;
+function session(id) {
+  return {
+    displayName: id,
+    room: "abc",
+    name: "Whiteboard",
+    template: false,
+    exchange: async (data) => {
+      if (offline) throw Error("Offline");
+      return room.exchange(id, data);
+    },
+    close: () => {},
+  };
+}
 Object.assign(globalThis, {
   document: { hidden: false },
   innerWidth: 1200,
@@ -28,11 +23,6 @@ Object.assign(globalThis, {
   window: globalThis,
   localStorage: { getItem: () => null },
 });
-let offline = false;
-globalThis.fetch = (url, options) => {
-  if (offline) throw Error("Offline");
-  return realFetch(new URL(url, origin), options);
-};
 const wait = async (check) => {
   for (let i = 0; i < 350; i++) {
     if (check()) return;
@@ -40,7 +30,7 @@ const wait = async (check) => {
   }
   throw Error("Client convergence timeout");
 };
-const a = new Board(() => {}, await session("create"));
+const a = new Board(() => {}, session("create"));
 await wait(() => a.ready);
 offline = true;
 const records = Array.from({ length: 90 }, (_, i) => [
@@ -62,7 +52,7 @@ assert.equal(a.pending.size, 90);
 offline = false;
 a.queue(0);
 await wait(() => a.pending.size === 0);
-const b = new Board(() => {}, await session("join"));
+const b = new Board(() => {}, session("join"));
 await wait(() => b.ready);
 assert.equal(b.objects.length, 90);
 assert.equal(b.rev, 90);

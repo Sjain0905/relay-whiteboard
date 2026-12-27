@@ -18,7 +18,7 @@
   box-sizing: border-box;
 }
 :root {
-  --orange: #fa5623;
+  --orange: #635acb;
   --shadow: 0 2px 5px #272d4110, 0 6px 20px #272d4108, 0 0 0 1px #21273a12;
   --gap: 20px;
   color: #24242a;
@@ -89,12 +89,12 @@ button.primary {
   padding: 0 14px;
 }
 button.primary:hover:not(:disabled) {
-  background: #e94716;
+  background: #5148bc;
 }
 button.on,
 button.on:hover:not(:disabled) {
-  background: #ffebe2;
-  color: #ed501f;
+  background: #efedff;
+  color: #574bc6;
 }
 button svg,
 a svg {
@@ -480,7 +480,7 @@ a svg {
   margin: 14px 0;
 }
 .running {
-  color: #ed501f;
+  color: #574bc6;
   font-variant-numeric: tabular-nums;
 }
 .profile {
@@ -970,21 +970,11 @@ kbd {
 }
 .lobby {
   background-color: #fbfbfd;
-  background-image: radial-gradient(#d9dbe0 1.1px, transparent 1.3px);
+  background-image: radial-gradient(#e5e5ec 1.1px, transparent 1.3px);
   background-size: 24px 24px;
   overflow: auto;
   overflow-x: hidden;
   isolation: isolate;
-}
-.sketches {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 1180px;
-  height: 620px;
-  pointer-events: none;
-  z-index: -1;
 }
 .roomWrap {
   display: grid;
@@ -994,7 +984,7 @@ kbd {
   padding: 26px 16px;
 }
 .roomCard {
-  width: min(408px, 100%);
+  width: 100%;
   padding: 30px 32px 24px;
   background: white;
   box-shadow:
@@ -1039,7 +1029,7 @@ kbd {
   font-size: 14px;
 }
 .tabs button[aria-pressed="true"] {
-  color: #232328;
+  color: #5c52c9;
   background: white;
   box-shadow: 0 1px 4px #2019401c;
   font-weight: 620;
@@ -1065,7 +1055,7 @@ kbd {
 }
 .roomCard input:not([type="checkbox"]):focus {
   border-color: var(--orange);
-  box-shadow: 0 0 0 3px #fa562314;
+  box-shadow: 0 0 0 3px #635acb14;
 }
 .roomCard input::placeholder {
   color: #92939c;
@@ -1119,65 +1109,141 @@ kbd {
   margin: 0 0 12px;
   line-height: 1.4;
 }
-.reassure {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 6px;
+
+.entry {
+  width: min(448px, 100%);
+  min-width: 0;
+}
+.lobby {
+  background-image:
+    radial-gradient(ellipse at top, #eae8ff77, transparent 55%),
+    radial-gradient(#e4e4ed 1px, transparent 1.2px);
+  background-size:
+    100% 100%,
+    24px 24px;
+}
+.nib {
+  margin: 0 auto 10px;
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(140deg, #8a82ea, #5b50c5);
+  color: white;
+  box-shadow: 0 5px 13px #5944b230;
+  border-radius: 15px;
+}
+.roomCard h1 {
+  font:
+    40px/1 Heading,
+    cursive;
+  color: #6058c8;
+  letter-spacing: -0.7px;
+}
+.roomCard p {
+  font-size: 14px;
+  margin: 7px 0 22px;
+}
+.roomCard fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.roomCard label:not(.template) {
+  font-size: 11px;
+  color: #676a7b;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+}
+.roomCard input:not([type="checkbox"]),
+.roomCard select {
+  font:
+    14px UI,
+    sans-serif;
+  letter-spacing: normal;
+  color: #282938;
+  margin-bottom: 16px;
+}
+.roomCard input:not([type="checkbox"]):focus {
+  box-shadow: 0 0 0 3px #6558c71a;
+}
+.roomCard select {
+  display: block;
+  width: 100%;
+  border-radius: 9px;
+  border: 1px solid #dddde6;
+  background: white;
+  padding: 10px;
+  margin-top: 8px;
+}
+.roomCard details {
   font-size: 13px;
-  color: #6a6c76;
-  margin-top: 19px;
+  color: #6156bc;
+  margin: 0 0 14px;
 }
-.reassure svg {
-  width: 17px;
-  height: 17px;
+.roomCard summary {
+  cursor: pointer;
+  margin-bottom: 14px;
 }
-.reassure span {
-  width: 3px;
-  height: 3px;
-  border-radius: 100%;
-  background: #afb0ba;
-  margin: 0 4px;
+.roomCard .tip {
+  font-size: 12px;
+  line-height: 1.55;
+  text-align: left;
+  margin-bottom: 14px;
 }
-@media (max-width: 1180px) {
-  .sketches {
-    width: 1040px;
-  }
+.roomCard button.primary {
+  box-shadow: 0 3px 7px #6551c030;
 }
-@media (max-width: 1040px) {
-  .sketches {
-    display: none;
-  }
+.features {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 18px auto 14px;
+}
+.features div {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  border: 1px solid #eeedf5;
+  border-radius: 11px;
+  padding: 11px 1px;
+  font-size: 11px;
+  color: #555567;
+  background: #ffffffbc;
+}
+.features svg {
+  color: #655bc6;
+}
+.features div:nth-child(2) svg {
+  color: #ce8923;
+}
+.features div:last-child svg {
+  color: #268167;
+}
+.entry footer {
+  color: #737481;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.invite .code {
+  font:
+    600 20px UI,
+    sans-serif;
+  letter-spacing: 1px;
+  text-align: center;
+  margin: 8px 0 6px;
 }
 @media (max-width: 520px) {
   .roomCard {
-    padding: 26px 20px 21px;
+    padding: 21px 19px;
   }
   .roomWrap {
     padding: 15px;
+    grid-template-columns: 100%;
   }
-  .reassure {
-    font-size: 12px;
+  .features div {
+    font-size: 10px;
   }
-}
-@media (max-height: 630px) {
-  .sketches {
-    display: none;
-  }
-}
-.inviteCode {
-  display:block;
-  width: 162px;
-  max-width: 80%;
-  margin: 10px auto;
-  image-rendering:pixelated;
-}
-.networkHint {
- font-size:13px;
- line-height:1.45;
- padding:10px 13px;
- color:#795028;
- background:#fff5e8;
- border-radius:10px;
- margin:16px 0;
 }
