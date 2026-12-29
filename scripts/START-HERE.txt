@@ -1,4 +1,4 @@
-Relay 3.1  •  A whiteboard for meetings
+Relay 3.2  •  A whiteboard for meetings
 
 Everyone extracts the ZIP and opens Relay.html in a desktop browser.
 You can keep this file for your next meeting. No installation or account.
@@ -15,11 +15,12 @@ meeting ID and password. You can be on different networks. Internet
 meetings use PeerJS Cloud and WebRTC. Some firewalls block connections.
 
 CONNECTION PROBLEMS
-Try the ID and password first. If a firewall blocks direct connections,
-try another network or use Connection options with temporary TURN
-credentials from a trusted provider. No TURN account is included.
-Test relay checks one end. Join and draw on both sides to confirm sync.
-Participants shows the connection type when available.
+Use just the meeting ID and password. Leave Connection options blank.
+Relay tries direct WebRTC and can obtain TURN settings automatically
+from Metered Open Relay when the project key and quota are available.
+To check access, open Connection options and choose Test relay.
+If unavailable, try another permitted network or custom TURN settings.
+Participants shows the route in use. The host must stay online.
 
 KEEP A COPY
 The host can click Relay > Download backup to save an editable .relay

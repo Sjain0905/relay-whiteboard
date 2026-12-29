@@ -2,9 +2,20 @@ import { build } from "esbuild";
 const result = await build({
   stdin: {
     contents:
-      'export * from "./app/network"; export * from "./app/state"; export * from "./app/storage"; export * from "./app/board";',
+      'export * from "./app/metered"; export * from "./app/network"; export * from "./app/state"; export * from "./app/storage"; export * from "./app/board";',
     resolveDir: process.cwd(),
   },
+  plugins: [
+    {
+      name: "isolate-release-settings",
+      setup(build) {
+        build.onLoad({ filter: /[/]metered[.]json$/ }, () => ({
+          contents: '{"publishableKey":""}',
+          loader: "json",
+        }));
+      },
+    },
+  ],
   bundle: true,
   write: false,
   format: "esm",

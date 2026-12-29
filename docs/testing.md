@@ -1,4 +1,4 @@
-# Relay 3.1 verification
+# Relay 3.2 verification
 
 These checks cover the downloadable meeting edition. Results from the former HTTP and SQLite server do not apply.
 
@@ -8,7 +8,18 @@ These checks cover the downloadable meeting edition. Results from the former HTT
 - `npm test` passed geometry, rotation, group transforms, arrow endpoints and layer ordering. Client tests exercised retry, paginated sync, large strokes and undo. Room tests covered validation, separate edits, deletion, meeting ID normalization, authenticated encryption, incorrect passwords, storage failure and backup restoration. Connection tests cover STUN defaults, TURN URL and credential validation, relay-only mode and selected candidate-pair reporting.
 - `npm audit` reported zero known dependency vulnerabilities during the release check. This is not an independent security audit. The system relies on the host, meeting credentials and trusted collaborators. It has no account-based identification, moderation or protection against every form of disruption.
 
-## Live checks
+## Metered integration in 3.2
+
+| Check | Result |
+| --- | --- |
+| Metered SDK against simulated WebSocket responses | Passed automatic and forced TURN, custom server override, missing key, malformed response, timeouts and socket cleanup. Run `npm test` to reproduce. |
+| Local relay with real WebRTC | The installed Metered SDK received a simulated welcome containing a loopback TURN address. Three successive guests joined through PeerJS Cloud with direct paths disabled, retrieved the earlier edits and sent changes back. Both ends reported TURN relay. |
+| Direct WebRTC | A host and guest exchanged a note and a 3,000-point stroke. A wrong password was refused. |
+| Live Metered service and separate Wi-Fi networks | Pending. The project had no publishable key during the release checks. All checks used one Mac. |
+
+The simulated response checks how the SDK passes credentials into Relay. Only a successful live meeting with direct paths disabled can verify the provider path. The external TURN check below used a different service in an earlier release.
+
+## Earlier live checks
 
 Two browser tabs opened the same standalone HTML served on localhost. The host created a meeting through PeerJS Cloud. The guest joined with the ID and password. The host saw the guest’s pen stroke and cursor, and the guest saw the host’s rectangle. A fresh tab reopened the host autosave offline with both marks intact.
 
@@ -47,4 +58,5 @@ The test excludes internet latency, WebRTC traffic, encryption, disk storage and
 3. Record the connection type under Participants on each device. Draw from both sides, including a long stroke. Move and rotate a group, edit text and send a chat message.
 4. Confirm the host and guest see the same board. Briefly disconnect and reconnect the guest while the host stays online.
 5. Download a backup, close the meeting and reopen the backup offline. Compare the board with the saved version.
-6. Repeat with temporary TURN credentials on both devices and **Require a TURN relay** checked. Confirm both report **TURN relay** and exchange edits again. Record any failures separately from direct connections.
+6. For Metered, leave all custom TURN fields blank. Choose **Test relay** on both devices, then repeat with **Require a TURN relay** checked on both. Confirm both report **TURN relay**, exchange edits again, leave and rejoin. Record any failures separately from direct connections.
+7. Test a custom TURN provider separately if needed. A successful custom relay cannot validate Metered.

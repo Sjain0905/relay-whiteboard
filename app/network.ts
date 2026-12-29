@@ -9,8 +9,10 @@ export function networkConfig(
     { urls: "stun:stun.l.google.com:19302" },
     { urls: "stun:stun.cloudflare.com:3478" },
   ];
-  if (!urls.trim() && !username && !credential && !relayOnly)
-    return { iceServers };
+  if (!urls.trim() && !username && !credential)
+    return relayOnly
+      ? { iceTransportPolicy: "relay", iceServers: [] }
+      : { iceServers };
   const endpoints = urls.trim().split(/[\s,]+/);
   if (
     endpoints.length > 8 ||

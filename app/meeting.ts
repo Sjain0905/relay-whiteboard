@@ -1,3 +1,4 @@
+import { automatic, resolveNetwork } from "./metered";
 import { networkConfig, routeFromStats } from "./network";
 import { Peer, type DataConnection } from "peerjs";
 import {
@@ -38,7 +39,7 @@ const joinError =
 const unreachable =
   "Meeting not found. Check the ID and ask the host to keep this meeting open.";
 const blocked =
-  "No connection to the host. Try a different network or configure a TURN relay in Connection options.";
+  "No connection to the host. Try Test relay under Connection options or switch networks.";
 async function inspect(c: DataConnection) {
   try {
     return routeFromStats(await c.peerConnection.getStats());
@@ -63,7 +64,21 @@ async function register(
       "Could not start WebRTC. Check your browser and connection options.",
     );
   }
-  const peer = new Peer(id, { secure: true, debug: 0, config });
+  const resolved = await resolveNetwork(config);
+  const peer = new Peer(id, { secure: true, debug: 0, config: resolved });
+  // PeerJS reads options.config each time it answers a new guest.
+  if (id.startsWith(prefix) && automatic(config)) {
+    const refresh = async () => {
+      try {
+        const next = await resolveNetwork(config);
+        if (!peer.destroyed && !automatic(next)) peer.options.config = next;
+      } catch {
+        /* Keep the previous configuration during an outage. */
+      }
+    };
+    const interval = window.setInterval(refresh, 15 * 60_000);
+    peer.once("close", () => clearInterval(interval));
+  }
   peer.on("call", (call) => call.close());
   return new Promise<Peer>((resolve, reject) => {
     const fail = () => {

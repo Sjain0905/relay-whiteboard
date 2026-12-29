@@ -1,6 +1,15 @@
 import { build } from "esbuild";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
+const manifest = JSON.parse(await readFile("metered.json", "utf8"));
+if (Object.keys(manifest).join(",") !== "publishableKey")
+  throw Error("Unexpected field in public Metered configuration");
+const { publishableKey } = manifest;
+if (
+  publishableKey !== "" &&
+  !/^pk_live_[a-zA-Z0-9_-]{8,256}$/.test(publishableKey)
+)
+  throw Error("Only a Metered browser publishable key may be bundled.");
 const {
   outputFiles: [js],
   metafile,
@@ -35,7 +44,7 @@ const digest = createHash("sha256").update(script).digest("base64");
 const csp =
   "default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'sha256-" +
   digest +
-  "'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src wss://0.peerjs.com https://0.peerjs.com";
+  "'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src wss://0.peerjs.com https://0.peerjs.com wss://rms.metered.ca https://raw.githubusercontent.com/Sjain0905/relay-whiteboard/main/metered.json";
 const packages = new Set(
   Object.keys(metafile.inputs)
     .filter((s) => s.startsWith("node_modules/"))

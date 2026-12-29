@@ -1,3 +1,4 @@
+import { resolveNetwork } from "./metered";
 import { useState } from "react";
 import { networkConfig, checkRelay } from "./network";
 
@@ -16,9 +17,10 @@ export function ConnectionOptions() {
     <details onChange={() => setReport("")}>
       <summary>Connection options</summary>
       <p className="tip">
-        Most meetings can use a direct connection. If your network needs a
-        relay, enter temporary TURN credentials from a trusted provider. They
-        stay in this tab. Never enter a provider API key.
+        Leave these fields blank for automatic connections. Relay tries a direct
+        path and uses Metered Open Relay when available. You can override it
+        with temporary TURN credentials for this tab. Never enter an API key or
+        your meeting password here.
       </p>
       <label>
         TURN server URLs
@@ -58,7 +60,11 @@ export function ConnectionOptions() {
             const config = getNetworkOptions(
               new FormData(e.currentTarget.form!),
             );
-            await checkRelay(config);
+            const resolved = await resolveNetwork({
+              ...config,
+              iceTransportPolicy: "relay",
+            });
+            await checkRelay(resolved);
             setReport(
               "Relay reachable. Join a meeting to test both directions.",
             );

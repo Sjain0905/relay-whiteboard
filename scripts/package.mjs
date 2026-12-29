@@ -7,6 +7,12 @@ import assert from "node:assert/strict";
 const html = await readFile("dist/Relay.html", "utf8");
 const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
 assert.ok(script);
+assert.ok(script.includes("wss://rms.metered.ca"));
+assert.match(
+  html,
+  /connect-src [^;"]*wss:\/\/rms\.metered\.ca [^;"]*metered\.json/,
+);
+assert.doesNotMatch(script, /sk_live_[a-zA-Z0-9_-]{8,}/);
 assert.ok(
   html.includes(
     "sha256-" + createHash("sha256").update(script).digest("base64"),

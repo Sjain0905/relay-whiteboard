@@ -127,15 +127,21 @@ Under **Create room → Board options & saved boards**, choose a new or saved bo
 
 **Start with just the ID and password.** You can be on different Wi-Fi networks. Leave **Connection options** closed for the first try. No VPN, port forwarding, account or database is required. Keep the host tab open and the computer awake.
 
-[PeerJS Cloud](https://peerjs.com/server/getting-started) helps the browsers find each other. WebRTC tries to connect each guest to the host directly, with STUN services from Google and Cloudflare to help discover network addresses. If a firewall or router prevents that connection, a meeting ID alone cannot get around it.
+[PeerJS Cloud](https://peerjs.com/server/getting-started) helps the browsers find each other. Google and Cloudflare STUN help the browsers discover network addresses. WebRTC can use a direct connection or send encrypted traffic through a TURN relay.
 
-### When a direct connection fails
+### Automatic TURN in Relay 3.2
 
-1. Confirm the host is online, the ID is current and PeerJS is reachable. Try another permitted connection, such as a phone hotspot.
-2. If needed, obtain **temporary [TURN relay](https://webrtc.org/getting-started/turn-server) credentials** from a trusted provider or network administrator. Relay includes no shared TURN account. Provider costs and expiry times vary.
-3. On the affected device, open **Connection options** before creating or joining the meeting. Enter the TURN URL (or several separated by commas), username and credential. Use the values issued for WebRTC, never an API key or your room password. Relay keeps these settings in the current tab and excludes them from backups. If configuring only the host is insufficient, configure the guest too.
-4. Choose **Test relay** to check whether your browser can obtain a relay address. This checks one end only. Leave **Require a TURN relay** off for automatic choice between direct and configured relay paths. Enable it to test a relay path exclusively.
-5. Join, open **Participants** and look for **Direct** or **TURN relay**. The host sees counts for multiple guests. If the browser omits connection statistics, Relay shows **Route unavailable**. Draw something on each side to check that edits travel both ways.
+Leave **Connection options** blank. Relay checks for a project key and uses the [Metered SDK](https://www.metered.ca/tools/openrelay/webrtc-library/) to request TURN settings when available. No meeting ID, room password, name or drawing goes into that request. The host refreshes the settings for new connections every 15 minutes. Solo offline mode skips these checks.
+
+**Availability depends on the project key, service quota and your network.** This release shipped with automatic TURN pending activation. The ZIP checks [the public project settings](metered.json) on GitHub at meeting setup so the maintainer can activate it for existing downloads. With an empty key or a service outage, direct connections still work on compatible networks. If your network blocks direct connections, you need an available relay.
+
+### Check a connection
+
+1. Confirm the host is online, the ID is current and PeerJS is reachable. A restarted meeting has a new ID.
+2. On each computer, expand **Connection options** and choose **Test relay** with all fields empty. A successful test means that browser obtained a relay address. It does not yet confirm an end-to-end meeting.
+3. Join and open **Participants**. Look for **Direct** or **TURN relay**. Hosts see counts for multiple guests. **Route unavailable** means the browser omitted connection statistics. Draw on both sides to check that edits arrive.
+4. For a relay-only test, select **Require a TURN relay** before creating and joining. This prevents a direct path from masking a failure. Leave it unchecked in ordinary meetings.
+5. If a relay is unavailable, try another permitted network. You can also override automatic settings with a trusted provider’s temporary TURN URLs, username and credential. Separate multiple URLs with commas. Never enter a provider API key or room password in those fields. Custom settings stay in the current tab and are excluded from backups.
 
 Relay encrypts board messages and backups with Web Crypto using AES-GCM and separate password-derived keys. Room IDs and network metadata can be visible to connection services. WebRTC peers may learn each other’s IP addresses. Treat the ID and password as private. Use a new password for each project. Participants can read and change the board and chat. Display names are self-chosen.
 
@@ -168,5 +174,13 @@ npm run build
 Open `dist/Relay.html`. To create and verify the downloadable archive, install the `zip` and `unzip` command-line utilities and run `npm run package`. The output is `dist/Relay-Meetings.zip`.
 
 React and TypeScript power the editor. Custom SVG paths render pen strokes and shapes. PeerJS manages WebRTC connections. Zod validates incoming data. The host maintains the current version of each object in memory. Concurrent edits to the same object resolve in the order the host receives them.
+
+### Maintainer setup for Metered Open Relay
+
+Only the release maintainer needs a [Metered account](https://dashboard.metered.ca/). Create a dedicated browser **Publishable** key under **Realtime Messaging → Keys**. Use a dedicated project, limit permissions and monitor usage. Anyone with the public key can consume shared quota. The [Open Relay plan](https://www.metered.ca/tools/openrelay/) advertises 20 GB per month. This is a bandwidth allowance, not a participant count.
+
+Set `publishableKey` in [metered.json](metered.json) to the browser key beginning with `pk_live_`. Keep secret keys, TURN REST credentials and passwords out of the repository. The app uses the SDK’s SignallingClient welcome event to obtain ICE servers, without subscribing to a channel or sending application messages. PeerJS continues to handle meeting discovery.
+
+An official ZIP built with an empty key fetches only this public JSON file from the main branch. GitHub caching may delay updates. A build with a key already included uses that key directly. For an independent distribution, set your own key before building or change the settings URL and the matching content security policy in `scripts/build.mjs`. Follow the [release checklist](docs/testing.md#two-network-release-checklist) before advertising availability.
 
 **Upgrading from Relay 2** — Keep your previous folder and board data if you need them. Relay 3 does not read or erase SQLite files. Previous room links and QR codes belong to [Relay 2](https://github.com/Sjain0905/relay-whiteboard/releases/tag/v2.0.0).
