@@ -81,3 +81,54 @@ assert.deepEqual(await restore(await save.text(), password), room.export());
 console.log(
   "PASS IDs, independent edits, deletes, input validation, message integrity, autosave, recovery, wrong password and quota failures",
 );
+
+const { networkConfig, routeFromStats, checkRelay } = relay;
+const defaults = networkConfig();
+assert.equal(defaults.iceServers.length, 2);
+assert.ok(defaults.iceServers.every(({ urls }) => urls.startsWith("stun:")));
+await assert.rejects(checkRelay(defaults), /credentials/);
+const udp = "turn:relay.example.org:3478?transport=udp";
+const tls = "turns:relay.example.org:443?transport=tcp";
+const both = networkConfig(udp + ", " + tls, "test", "temp");
+assert.equal(both.iceTransportPolicy, "all");
+assert.deepEqual(both.iceServers.at(-1).urls, [udp, tls]);
+const forced = networkConfig(tls, "test", "temp", true);
+assert.equal(forced.iceTransportPolicy, "relay");
+assert.deepEqual(forced.iceServers, [
+  { urls: [tls], username: "test", credential: "temp" },
+]);
+for (const url of [
+  "",
+  "https://example.org",
+  "turn:bad:65536",
+  "turn:bad:0",
+  "stun:example.org",
+  Array(9).fill(tls).join(","),
+])
+  assert.throws(() => networkConfig(url, "test", "temp", true), /TURN address/);
+assert.throws(() => networkConfig(tls, "user", ""), /credential/);
+const pair = {
+  type: "candidate-pair",
+  state: "succeeded",
+  nominated: true,
+  localCandidateId: "a",
+  remoteCandidateId: "b",
+  id: "first",
+};
+const stats = new Map([
+  ["a", { candidateType: "host" }],
+  ["b", { candidateType: "srflx" }],
+  ["c", { candidateType: "relay" }],
+  ["first", pair],
+]);
+assert.equal(routeFromStats(stats), "Direct");
+stats.set("second", { ...pair, id: "second", remoteCandidateId: "c" });
+stats.set("transport", { type: "transport", selectedCandidatePairId: "first" });
+assert.equal(routeFromStats(stats), "Direct");
+stats.get("transport").selectedCandidatePairId = "second";
+assert.equal(routeFromStats(stats), "TURN relay");
+stats.get("second").state = "failed";
+assert.equal(routeFromStats(stats), "Route unavailable");
+console.log(
+  "PASS direct defaults, TURN validation, relay-only policy and selected route reporting",
+);

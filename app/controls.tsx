@@ -560,6 +560,21 @@ export function Controls(props: UI) {
     present,
     toggle,
   } = props;
+  const [routes, setRoutes] = useState<string[]>([]);
+  useEffect(() => {
+    if (menu !== "people" || !b.session.routes) return;
+    let active = true;
+    const refresh = () =>
+      b.session.routes?.().then((next) => {
+        if (active) setRoutes(next);
+      });
+    refresh();
+    const timer = window.setInterval(refresh, 4000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [b, menu, b.totalPeers]);
   const [time, setTime] = useState(Date.now());
   const [minutes, setMinutes] = useState(5);
   const [lastRead, read] = useState(Date.now());
@@ -1014,6 +1029,18 @@ export function Controls(props: UI) {
                 </button>
               </form>
               <small>Your display name</small>
+              {routes.length > 0 && b.totalPeers > 0 && (
+                <p>
+                  Connection{routes.length > 1 ? "s" : ""} ·{" "}
+                  {Array.from(new Set(routes))
+                    .map((r) =>
+                      routes.length > 1
+                        ? routes.filter((x) => x === r).length + " " + r
+                        : r,
+                    )
+                    .join(" · ")}
+                </p>
+              )}
               {b.totalPeers > b.peers.length && (
                 <p>Showing the 100 most recently active participants.</p>
               )}

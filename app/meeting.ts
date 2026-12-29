@@ -1,3 +1,4 @@
+import { networkConfig, routeFromStats } from "./network";
 import { Peer, type DataConnection } from "peerjs";
 import {
   RoomState,
@@ -24,6 +25,7 @@ export type Session = {
   displayName: string;
   password?: string;
   save?: LocalSave;
+  routes?: () => Promise<string[]>;
   available: boolean;
   update: () => void;
   exchange: (data: RequestData) => Promise<Reply>;
@@ -33,9 +35,35 @@ const serviceError =
   "Couldn’t reach the meeting service. Check your internet or work offline.";
 const joinError =
   "Couldn’t join. Check the ID and password and ask the host to keep Relay open.";
+const unreachable =
+  "Meeting not found. Check the ID and ask the host to keep this meeting open.";
+const blocked =
+  "No connection to the host. Try a different network or configure a TURN relay in Connection options.";
+async function inspect(c: DataConnection) {
+  try {
+    return routeFromStats(await c.peerConnection.getStats());
+  } catch {
+    return "Route unavailable";
+  }
+}
 const prefix = "relay3-";
-async function register(id: string) {
-  const peer = new Peer(id, { secure: true, debug: 0 });
+async function register(
+  id: string,
+  config: RTCConfiguration = networkConfig(),
+) {
+  if (typeof RTCPeerConnection === "undefined")
+    throw Error(
+      "This browser does not support WebRTC. Try a current desktop browser.",
+    );
+  try {
+    const test = new RTCPeerConnection(config);
+    test.close();
+  } catch {
+    throw Error(
+      "Could not start WebRTC. Check your browser and connection options.",
+    );
+  }
+  const peer = new Peer(id, { secure: true, debug: 0, config });
   peer.on("call", (call) => call.close());
   return new Promise<Peer>((resolve, reject) => {
     const fail = () => {
@@ -110,14 +138,17 @@ export async function host(
   board: Snapshot,
   offline = false,
   slot?: string,
+  config?: RTCConfiguration,
 ) {
   const room = generateID();
   const state = new RoomState(board.name, board.template, board.items);
   const key = offline ? null : await keyFor(password, "meeting/" + room);
-  const peer = offline ? null : await register(prefix + room);
+  const peer = offline ? null : await register(prefix + room, config);
   let retry = 0,
     connections = 0;
+  const channels = new Set<DataConnection>();
   const session: Session = {
+    routes: () => Promise.all([...channels].filter((c) => c.open).map(inspect)),
     role: offline ? "solo" : "host",
     room,
     name: board.name,
@@ -166,31 +197,39 @@ export async function host(
         return;
       }
       connections++;
+      channels.add(c);
       serve(c, key, state, () => {
         connections--;
+        channels.delete(c);
       });
     });
   }
   return session;
 }
 
-async function connect(room: string, key: CryptoKey) {
-  const peer = await register("visitor-" + crypto.randomUUID());
+async function connect(
+  room: string,
+  key: CryptoKey,
+  config?: RTCConfiguration,
+) {
+  const peer = await register("visitor-" + crypto.randomUUID(), config);
   peer.on("connection", (other) => other.close());
   const c = peer.connect(prefix + room, { reliable: true });
   let seq = 0,
     id = "",
     closed = false;
+  let reason = blocked;
   let pending:
     { resolve: (v: unknown) => void; reject: (e: Error) => void } | undefined;
   function close() {
     if (closed) return;
     closed = true;
-    pending?.reject(Error(joinError));
+    pending?.reject(Error(reason));
     pending = undefined;
     peer.destroy();
   }
   peer.on("error", (err) => {
+    if (err.type === "peer-unavailable") reason = unreachable;
     if (!c.open || err.type === "peer-unavailable") close();
   });
   c.on("close", close);
@@ -208,6 +247,7 @@ async function connect(room: string, key: CryptoKey) {
     if (!id) {
       if (typeof data !== "string" || !/^[-\da-f]{36}$/.test(data))
         return close();
+      reason = joinError;
       id = data;
       return send("join");
     }
@@ -243,29 +283,33 @@ async function connect(room: string, key: CryptoKey) {
     const info = welcome.parse(await request());
     return {
       info,
+      route: () => inspect(c),
       close,
       exchange: async (data: RequestData) =>
         response.parse(await request(data)),
     };
   } catch {
     close();
-    throw Error(joinError);
+    throw Error(reason);
   }
 }
 export async function join(
   displayName: string,
   password: string,
   code: string,
+  config?: RTCConfiguration,
 ): Promise<Session> {
   const room = normalizeID(code);
   const key = await keyFor(password, "meeting/" + room);
   let channel: Awaited<ReturnType<typeof connect>> | undefined = await connect(
     room,
     key,
+    config,
   );
   let stopped = false;
   return {
     role: "guest",
+    routes: async () => (channel ? [await channel.route()] : []),
     room,
     displayName,
     ...channel.info,
@@ -274,7 +318,7 @@ export async function join(
     async exchange(data) {
       if (stopped) throw Error(joinError);
       try {
-        channel ??= await connect(room, key);
+        channel ??= await connect(room, key, config);
         if (stopped) throw Error(joinError);
         return await channel.exchange(data);
       } catch (e) {

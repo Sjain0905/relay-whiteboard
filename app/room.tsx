@@ -10,6 +10,7 @@ import {
   PencilLine,
 } from "lucide-react";
 import { host, join, type Session } from "./meeting";
+import { ConnectionOptions, getNetworkOptions } from "./connection";
 import { recent, restore } from "./storage";
 
 export function RoomGate({ enter }: { enter: (session: Session) => void }) {
@@ -45,8 +46,10 @@ export function RoomGate({ enter }: { enter: (session: Session) => void }) {
       if (!name) throw Error("Enter a display name.");
       if (password.trim().length < 10)
         throw Error("Use at least 10 characters for your password.");
+      const config = offline ? undefined : getNetworkOptions(data);
       let session: Session;
-      if (joining) session = await join(name, password, String(data.get("id")));
+      if (joining)
+        session = await join(name, password, String(data.get("id")), config);
       else {
         let board = {
           name: title,
@@ -69,6 +72,7 @@ export function RoomGate({ enter }: { enter: (session: Session) => void }) {
           board,
           offline,
           source && source !== "file" ? source : undefined,
+          config,
         );
       }
       try {
@@ -228,6 +232,7 @@ export function RoomGate({ enter }: { enter: (session: Session) => void }) {
                     </label>
                   </details>
                 )}
+                {!offline && <ConnectionOptions />}
                 <p className="tip">
                   {joining
                     ? "Use the ID and password from your host. Keep this tab open during the meeting."

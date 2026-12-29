@@ -125,7 +125,17 @@ Under **Create room → Board options & saved boards**, choose a new or saved bo
 
 ## Connecting over the internet
 
-Relay uses [PeerJS Cloud](https://peerjs.com/server/getting-started) for meeting discovery and WebRTC data channels for communication between each guest and the host. The browser can use STUN or [TURN relays](https://webrtc.org/getting-started/turn-server) for network traversal. Internet meetings depend on those services, the networks involved and the host staying connected. Corporate firewalls, service outages or browser restrictions may prevent a connection. A VPN or port forwarding is not part of setup.
+**Start with just the ID and password.** You can be on different Wi-Fi networks. Leave **Connection options** closed for the first try. No VPN, port forwarding, account or database is required. Keep the host tab open and the computer awake.
+
+[PeerJS Cloud](https://peerjs.com/server/getting-started) helps the browsers find each other. WebRTC tries to connect each guest to the host directly, with STUN services from Google and Cloudflare to help discover network addresses. If a firewall or router prevents that connection, a meeting ID alone cannot get around it.
+
+### When a direct connection fails
+
+1. Confirm the host is online, the ID is current and PeerJS is reachable. Try another permitted connection, such as a phone hotspot.
+2. If needed, obtain **temporary [TURN relay](https://webrtc.org/getting-started/turn-server) credentials** from a trusted provider or network administrator. Relay includes no shared TURN account. Provider costs and expiry times vary.
+3. On the affected device, open **Connection options** before creating or joining the meeting. Enter the TURN URL (or several separated by commas), username and credential. Use the values issued for WebRTC, never an API key or your room password. Relay keeps these settings in the current tab and excludes them from backups. If configuring only the host is insufficient, configure the guest too.
+4. Choose **Test relay** to check whether your browser can obtain a relay address. This checks one end only. Leave **Require a TURN relay** off for automatic choice between direct and configured relay paths. Enable it to test a relay path exclusively.
+5. Join, open **Participants** and look for **Direct** or **TURN relay**. The host sees counts for multiple guests. If the browser omits connection statistics, Relay shows **Route unavailable**. Draw something on each side to check that edits travel both ways.
 
 Relay encrypts board messages and backups with Web Crypto using AES-GCM and separate password-derived keys. Room IDs and network metadata can be visible to connection services. WebRTC peers may learn each other’s IP addresses. Treat the ID and password as private. Use a new password for each project. Participants can read and change the board and chat. Display names are self-chosen.
 
@@ -140,6 +150,7 @@ Relay encrypts board messages and backups with Web Crypto using AES-GCM and sepa
 | I only see old save times | Use the original browser and file location, or import a downloaded backup. Guest browsers do not automatically save the host’s board. |
 | Unable to reach the meeting service | Check internet access and [PeerJS status](https://status.peerjs.com/). Use solo offline mode if needed. |
 | Unable to join | Confirm everyone has Relay 3, the host still has the board open and the ID is current. Recheck the case-sensitive password. Try a different permitted network if WebRTC is blocked. |
+| No relay was reachable | Check the URL, credential expiry, provider quota and permitted network transports. A successful relay test on the host alone does not guarantee the guest can connect. |
 | Reconnecting | Keep the tab open while the host reconnects. A restarted meeting will have a new ID. Unsynced guest changes may be lost on exit. |
 | Autosave failed | Download a backup before leaving. Free browser storage or use another browser after saving a copy. |
 

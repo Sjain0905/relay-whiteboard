@@ -2,7 +2,7 @@ import { build } from "esbuild";
 const result = await build({
   stdin: {
     contents:
-      'export * from "./app/state"; export * from "./app/storage"; export * from "./app/board";',
+      'export * from "./app/network"; export * from "./app/state"; export * from "./app/storage"; export * from "./app/board";',
     resolveDir: process.cwd(),
   },
   bundle: true,
