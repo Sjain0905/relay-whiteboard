@@ -15,6 +15,7 @@ These checks cover the downloadable meeting edition. Results from the former HTT
 | Metered SDK against simulated WebSocket responses | Passed automatic and forced TURN, custom server override, missing key, malformed response, timeouts and socket cleanup. Run `npm test` to reproduce. |
 | Local relay with real WebRTC | The installed Metered SDK received a simulated welcome containing a loopback TURN address. Three successive guests joined through PeerJS Cloud with direct paths disabled, retrieved the earlier edits and sent changes back. Both ends reported TURN relay. |
 | Direct WebRTC | A host and guest exchanged a note and a 3,000-point stroke. A wrong password was refused. |
+| Extracted 3.2 ZIP in two browser tabs | Served the unmodified HTML on localhost. Test relay warned that automatic TURN was unavailable. With default settings the guest joined, saw the host rectangle and sent a pen stroke back. Participants showed Direct. |
 | Live Metered service and separate Wi-Fi networks | Pending. The project had no publishable key during the release checks. All checks used one Mac. |
 
 The simulated response checks how the SDK passes credentials into Relay. Only a successful live meeting with direct paths disabled can verify the provider path. The external TURN check below used a different service in an earlier release.
